@@ -9,11 +9,16 @@
 //    nearly full-bleed rounded tile. With the macOS padding these looked ~20%
 //    smaller than other apps in the taskbar, tray and Explorer.
 // Falls back to branding/icon.png (used as-is for everything).
-// Menu bar: branding/tray.svg (single-colour glyph, any aspect ratio) becomes
-// src-tauri/icons/tray.png, a macOS template image (only its alpha is used).
+// Windows .ico: assembled here from exact renders of every size Windows asks
+// for at common DPI scalings (tauri icon only writes 16/24/32/48/64/256, so
+// Windows resized the rest and the desktop/taskbar icon looked soft).
+// Tray: branding/tray.svg (single-colour glyph, any aspect ratio) becomes
+//  - src-tauri/icons/tray.png: macOS menu bar template image (only alpha is used);
+//  - src-tauri/icons/tray/<px>.png: Windows/Linux tray glyph at each tray size;
+//    the app tints it white or black to suit the taskbar (lib.rs).
 
 import { execSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +28,36 @@ const logo = join(ROOT, "branding", "logo.svg");
 const png = join(ROOT, "branding", "icon.png");
 
 const TRAY_PX = 36; // 18pt menu bar icon @2x
+// Windows small-icon sizes: 16px x 100/125/150/200/250/300% (+ Linux 22/32).
+const TRAY_SIZES = [16, 20, 22, 24, 32, 40, 48];
+// Every size Windows picks from for desktop, Explorer, taskbar and title bar.
+const ICO_SIZES = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256];
+
+/** Packs PNG images into a .ico (PNG-compressed entries, Vista+). */
+function writeIco(file, pngs) {
+  const head = Buffer.alloc(6 + 16 * pngs.length);
+  head.writeUInt16LE(1, 2); // type: icon
+  head.writeUInt16LE(pngs.length, 4);
+  let off = head.length;
+  pngs.forEach(({ size, data }, i) => {
+    const e = 6 + 16 * i;
+    head[e] = size >= 256 ? 0 : size; // 0 means 256
+    head[e + 1] = size >= 256 ? 0 : size;
+    head.writeUInt16LE(1, e + 4); // planes
+    head.writeUInt16LE(32, e + 6); // bits per pixel
+    head.writeUInt32LE(data.length, e + 8);
+    head.writeUInt32LE(off, e + 12);
+    off += data.length;
+  });
+  writeFileSync(file, Buffer.concat([head, ...pngs.map((p) => p.data)]));
+}
+
+/** Renders `svg` at the given pixel sizes; returns [{size, data}]. */
+function renderPngs(svgFile, sizes, dir) {
+  const flags = sizes.map((n) => `--png ${n}`).join(" ");
+  execSync(`pnpm tauri icon "${svgFile}" -o "${dir}" ${flags}`, { cwd: ROOT, stdio: "ignore" });
+  return sizes.map((size) => ({ size, data: readFileSync(join(dir, `${size}x${size}.png`)) }));
+}
 
 /** Re-roots an SVG file as a nested <svg> box (keeps its own viewBox and ids). */
 function nested(file, x, y, w, h, fit) {
@@ -70,6 +105,7 @@ try {
     execSync(`pnpm tauri icon "${macSrc}" -o "${mac}"`, { cwd: ROOT, stdio: "ignore" });
     copyFileSync(join(mac, "icon.icns"), join(ROOT, "src-tauri", "icons", "icon.icns"));
   }
+  writeIco(join(ROOT, "src-tauri", "icons", "icon.ico"), renderPngs(src, ICO_SIZES, join(tmp, "ico")));
   console.log(`icons regenerated from ${existsSync(logo) ? "branding/logo.svg" : "branding/icon.png"}`);
 
   const traySvg = join(ROOT, "branding", "tray.svg");
@@ -81,7 +117,15 @@ try {
     execSync(`pnpm tauri icon "${out}.svg" -o "${out}" --png ${TRAY_PX}`, { cwd: ROOT, stdio: "ignore" });
     const png = readdirSync(out).find((f) => f.endsWith(".png"));
     copyFileSync(join(out, png), join(ROOT, "src-tauri", "icons", "tray.png"));
-    console.log("menu bar icon regenerated from branding/tray.svg");
+
+    // Windows/Linux tray: the glyph almost edge to edge (tray slots are tiny).
+    const mono = join(tmp, "tray-mono.svg");
+    writeFileSync(mono, `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">${nested(traySvg, 16, 16, 992, 992, "meet")}</svg>`);
+    const trayDir = join(ROOT, "src-tauri", "icons", "tray");
+    rmSync(trayDir, { recursive: true, force: true });
+    mkdirSync(trayDir);
+    for (const { size, data } of renderPngs(mono, TRAY_SIZES, join(tmp, "tray-mono"))) writeFileSync(join(trayDir, `${size}.png`), data);
+    console.log("tray icons regenerated from branding/tray.svg (macOS menu bar + Windows/Linux)");
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });

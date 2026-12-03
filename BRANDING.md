@@ -7,7 +7,7 @@
 | App name | `productName` in `src-tauri/tauri.conf.json` (currently **Piko**) |
 | Bundle id | `identifier` in `src-tauri/tauri.conf.json` (currently `pro.gogin.pico`) |
 | Logo / icon source | `branding/logo.svg`: square, full-bleed artwork (Affinity source: `design/logo.afdesign`) |
-| Menu bar icon (macOS) | `branding/tray.svg`: single-colour glyph, any aspect ratio (only its shape is used) |
+| Tray / menu bar icon | `branding/tray.svg`: single-colour glyph, any aspect ratio (only its shape is used) |
 | Accent colour | `--accent` in `src/style.css` |
 
 Everything else reads the name from `productName` when the app is built or run:
@@ -18,11 +18,11 @@ The logo has two uses:
 - **In the UI:** the sidebar and the About dialog show `logo.svg` as-is, clipped to a rounded square.
 - **As the app icon:** `task icons` (`scripts/icons.mjs`) makes two shapes and runs `tauri icon`, which writes every size into `src-tauri/icons`. Run it after you change the logo, and commit the regenerated icons.
   - **macOS** (`icon.icns`): the macOS icon grid, an 824px rounded square with transparent padding on a 1024px canvas, as the Dock expects.
-  - **Windows and Linux** (`icon.ico`, the PNGs, and the tray icon there): a nearly full-bleed rounded tile, so the icon is as large as other apps in the taskbar, tray and Explorer.
+  - **Windows and Linux** (`icon.ico`, the PNGs): a nearly full-bleed rounded tile, so the icon is as large as other apps in the taskbar and Explorer. The `.ico` holds an exact render for every size Windows uses at common display scalings (16–256 px), so it never gets resized and blurred.
 
 If `logo.svg` is missing, `branding/icon.png` is used as-is, as a fallback.
 
-`task icons` also renders `tray.svg` to `src-tauri/icons/tray.png` (36px, i.e. 18pt @2x). On macOS that PNG is a *template* image: the system tints it to match light or dark menu bars. On Windows and Linux the tray shows the colour app icon instead, since a white glyph would disappear on a light taskbar.
+`task icons` also renders `tray.svg` to `src-tauri/icons/tray.png` (36px, i.e. 18pt @2x). On macOS that PNG is a *template* image: the system tints it to match light or dark menu bars. For Windows and Linux it also renders the glyph at each tray size (`src-tauri/icons/tray/<px>.png`, 16–48 px). The app picks the size for the display scaling and tints it white on a dark taskbar or black on a light one (Windows: the "default Windows mode" setting), and updates it when the theme or scaling changes. Linux always gets white.
 
 ```sh
 task icons                                         # icons only

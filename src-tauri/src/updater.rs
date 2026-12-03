@@ -116,7 +116,9 @@ pub async fn check(app: &AppHandle) -> Result<Option<UpdateAvailable>, String> {
     let Some(ep) = endpoint() else {
         return Err("updates are not configured for this build".into());
     };
-    let url = ep.parse().map_err(|e| format!("bad update endpoint: {e}"))?;
+    let url = ep
+        .parse()
+        .map_err(|e| format!("bad update endpoint: {e}"))?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let found = app
         .updater_builder()
@@ -169,7 +171,13 @@ async fn install_inner(app: &AppHandle, ctx: &Arc<Ctx>, update: Update) -> Resul
                 // ~every 256 KiB is plenty for a progress bar.
                 if got - last >= 256 * 1024 || total == Some(got) {
                     last = got;
-                    let _ = app.emit("update-progress", Progress { downloaded: got, total });
+                    let _ = app.emit(
+                        "update-progress",
+                        Progress {
+                            downloaded: got,
+                            total,
+                        },
+                    );
                 }
             },
             || {},

@@ -8,6 +8,7 @@ mod preset;
 mod storage;
 mod subscription;
 mod sysproxy;
+mod tray_glyph;
 mod updater;
 
 use std::sync::Arc;
@@ -252,7 +253,8 @@ async fn refresh_one(app: &AppHandle, ctx: &Ctx, id: &str) -> Res<RefreshReport>
             .as_ref()
             .is_none_or(|sel| st.find_server(sel).is_none());
         if gone {
-            st.selected_server = replacement(selected_name.as_deref(), &report.subscription.servers);
+            st.selected_server =
+                replacement(selected_name.as_deref(), &report.subscription.servers);
         }
         ctx.persist(st);
         report
@@ -737,6 +739,27 @@ fn update_label(version: &str) -> String {
     format!("{} {version}…", i18n::tr("updateTo"))
 }
 
+/// Scale factor of the display the taskbar is on (the primary one).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn display_scale(app: &AppHandle) -> f64 {
+    app.primary_monitor()
+        .ok()
+        .flatten()
+        .map_or(1.0, |m| m.scale_factor())
+}
+
+/// Re-tints/re-sizes the Windows/Linux tray glyph (theme or DPI changed).
+#[cfg_attr(target_os = "macos", allow(unused_variables))]
+fn refresh_tray_icon(app: &AppHandle) {
+    #[cfg(not(target_os = "macos"))]
+    if let (Some(tray), Ok(img)) = (
+        app.tray_by_id("main"),
+        tray_glyph::image(display_scale(app)),
+    ) {
+        let _ = tray.set_icon(Some(img));
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -777,14 +800,14 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         quit: quit.clone(),
     });
     // macOS: monochrome template glyph (branding/tray.svg via `task icons`), tinted
-    // by the system for light/dark menu bars. Elsewhere: the colour app icon.
+    // by the system for light/dark menu bars. Elsewhere: the same glyph, sized
+    // for the display and tinted for the taskbar by us (see tray_glyph.rs).
     #[cfg(target_os = "macos")]
     let builder = TrayIconBuilder::with_id("main").icon_templated(tauri::image::Image::from_bytes(
         include_bytes!("../icons/tray.png"),
     )?);
     #[cfg(not(target_os = "macos"))]
-    let builder =
-        TrayIconBuilder::with_id("main").icon(app.default_window_icon().cloned().expect("icon"));
+    let builder = TrayIconBuilder::with_id("main").icon(tray_glyph::image(display_scale(app))?);
     builder
         .tooltip(tooltip(false))
         .menu(&menu)
@@ -955,12 +978,17 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|w, ev| {
+        .on_window_event(|w, ev| match ev {
             // Closing the window keeps the app in the tray.
-            if let WindowEvent::CloseRequested { api, .. } = ev {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = w.hide();
             }
+            // Light/dark mode or display scaling changed: match the tray glyph.
+            WindowEvent::ThemeChanged(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                refresh_tray_icon(w.app_handle())
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             get_state,

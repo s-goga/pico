@@ -597,7 +597,10 @@ mod tests {
         let written = std::fs::read_to_string(d.join(PID_FILE)).unwrap();
         assert_eq!(written, pid.to_string(), "pid file tracks the new core");
         core.stop().await;
-        assert!(!d.join(PID_FILE).exists(), "clean stop removes the pid file");
+        assert!(
+            !d.join(PID_FILE).exists(),
+            "clean stop removes the pid file"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -56,6 +56,7 @@ src-tauri/
     storage.rs      state.json, atomic write (tmp + fsync + rename); corrupt file -> .bad + defaults
     preset.rs       build-time defaults/subscriptions
     about.rs        About dialog: platform info, github_repo(), open URL/folder (no opener plugin)
+    tray_glyph.rs   Windows/Linux tray icon: tray.svg glyph sized for DPI, white/black for the taskbar theme
     updater.rs      auto-updates: endpoint from branding/about.json, check loop, download → disconnect → install → restart
     i18n.rs         tray/app-menu strings (en/ru)
     access_log.rs   parses xray access-log lines for the Logs screen
@@ -72,7 +73,7 @@ src/
   style.css         design tokens (CSS vars) + shared .pk-* classes
 scripts/            fetch-xray.mjs, rebrand.mjs, icons.mjs, version.mjs, updater-key.mjs,
                     updater-manifest.mjs (+ .test.mjs; writes latest.json in CI). Node, cross-platform
-branding/           logo.svg (UI logo + all icons; padded for macOS .icns, full-bleed for Windows/Linux), tray.svg (macOS template glyph), about.json (About links + update repo),
+branding/           logo.svg (UI logo + all icons; padded for macOS .icns, full-bleed for Windows/Linux), tray.svg (tray glyph: macOS template image; Windows/Linux tinted by tray_glyph.rs), about.json (About links + update repo),
                     defaults.example.json (preset template), defaults.json (gitignored preset)
 design/             source design files (.afdesign, svg)
 .github/workflows/release.yml   CI matrix (macOS universal on an Intel runner, Windows x64, Linux x64/arm64), draft release + latest.json on v* tag
