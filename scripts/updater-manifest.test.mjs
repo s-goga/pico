@@ -6,7 +6,11 @@ import { assetName, buildManifest, findBundles, platformsOf } from "./updater-ma
 
 describe("updater manifest", () => {
   it("maps bundle names to updater platform keys", () => {
-    expect(platformsOf("Piko.app.tar.gz")).toEqual(["darwin-aarch64", "darwin-aarch64-app", "darwin-x86_64", "darwin-x86_64-app"]);
+    // macOS: arch from the target triple in the path (the file name has none).
+    expect(platformsOf("Piko.app.tar.gz", "universal-apple-darwin/release/bundle/macos")).toEqual(["darwin-aarch64", "darwin-aarch64-app", "darwin-x86_64", "darwin-x86_64-app"]);
+    expect(platformsOf("Piko.app.tar.gz", "aarch64-apple-darwin/release/bundle/macos")).toEqual(["darwin-aarch64", "darwin-aarch64-app"]);
+    expect(platformsOf("Piko.app.tar.gz", "x86_64-apple-darwin/release/bundle/macos")).toEqual(["darwin-x86_64", "darwin-x86_64-app"]);
+    expect(() => platformsOf("Piko.app.tar.gz", "macos")).toThrow(/unknown macOS arch/);
     expect(platformsOf("Piko_aarch64.app.tar.gz")).toEqual(["darwin-aarch64", "darwin-aarch64-app"]);
     expect(platformsOf("Piko_0.2.0_x64-setup.exe")).toEqual(["windows-x86_64", "windows-x86_64-nsis"]);
     expect(platformsOf("Piko_0.2.0_arm64-setup.exe")).toEqual(["windows-aarch64", "windows-aarch64-nsis"]);
@@ -22,7 +26,7 @@ describe("updater manifest", () => {
     expect(assetName("My App_1.0_x64-setup.exe")).toBe("My.App_1.0_x64-setup.exe");
     const m = buildManifest(
       [
-        { name: "My App.app.tar.gz", signature: "SIGMAC\n" },
+        { name: "My App.app.tar.gz", dir: "universal-apple-darwin/release/bundle/macos", signature: "SIGMAC\n" },
         { name: "My App_1.0.0_x64-setup.exe", signature: "SIGWIN" },
       ],
       { tag: "v1.0.0", repo: "o/r", notes: "n", date: new Date("2026-01-02T03:04:05Z") },
@@ -41,7 +45,7 @@ describe("updater manifest", () => {
     const opts = { tag: "v1.0.0", repo: "o/r" };
     expect(() => buildManifest([], opts)).toThrow(/no signed/);
     expect(() =>
-      buildManifest([{ name: "A.app.tar.gz", signature: "1" }, { name: "B.app.tar.gz", signature: "2" }], opts),
+      buildManifest([{ name: "A_aarch64.app.tar.gz", signature: "1" }, { name: "B_aarch64.app.tar.gz", signature: "2" }], opts),
     ).toThrow(/two bundles/);
   });
 
@@ -53,6 +57,14 @@ describe("updater manifest", () => {
     writeFileSync(join(d, "P_1_amd64.AppImage"), "x"); // no .sig: skipped
     writeFileSync(join(d, "P_1_amd64.deb"), "x");
     writeFileSync(join(d, "P_1_amd64.deb.sig"), "x"); // not an updater bundle
-    expect(findBundles(d)).toEqual([{ name: "P_1_x64-setup.exe", signature: "SIG" }]);
+    mkdirSync(join(d, "aarch64-apple-darwin", "release", "bundle", "macos"), { recursive: true });
+    writeFileSync(join(d, "aarch64-apple-darwin", "release", "bundle", "macos", "P.app.tar.gz"), "x");
+    writeFileSync(join(d, "aarch64-apple-darwin", "release", "bundle", "macos", "P.app.tar.gz.sig"), "MSIG");
+    const found = findBundles(d);
+    expect(found).toContainEqual({ name: "P_1_x64-setup.exe", dir: join("a", "nsis"), signature: "SIG" });
+    expect(found).toContainEqual({ name: "P.app.tar.gz", dir: join("aarch64-apple-darwin", "release", "bundle", "macos"), signature: "MSIG" });
+    expect(found).toHaveLength(2);
+    expect(Object.keys(buildManifest(found, { tag: "v1", repo: "o/r" }).platforms)).toContain("darwin-aarch64");
+    expect(Object.keys(buildManifest(found, { tag: "v1", repo: "o/r" }).platforms)).not.toContain("darwin-x86_64");
   });
 });

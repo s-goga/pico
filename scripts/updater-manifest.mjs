@@ -8,7 +8,7 @@
 //   --repo  default: "github" in branding/about.json
 //   notes:  $RELEASE_NOTES (optional)
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,14 +23,18 @@ const ARCH = [
 const archOf = (name) => ARCH.find(([re]) => re.test(name))?.[1];
 
 /**
- * Updater platform keys for one bundle file name, or [] if it is not an
- * updater bundle. Keys `{os}-{arch}-{installer}` are tried first by the
- * plugin, then `{os}-{arch}`.
+ * Updater platform keys for one bundle, or [] if it is not an updater bundle.
+ * Keys `{os}-{arch}-{installer}` are tried first by the plugin, then `{os}-{arch}`.
+ * `dir`: the bundle's path below the artifacts root, e.g.
+ * `aarch64-apple-darwin/release/bundle/macos`. The macOS archive is always
+ * named `<App>.app.tar.gz`, so its arch comes from the target triple there.
  */
-export function platformsOf(name) {
+export function platformsOf(name, dir = "") {
   if (name.endsWith(".app.tar.gz")) {
-    const a = archOf(name.replace(/\.app\.tar\.gz$/, ""));
-    // Universal builds have no arch in the name: serve both.
+    const triple = dir.split(/[\\/]/).find((p) => p.endsWith("-apple-darwin")) ?? "";
+    const a = archOf(name.replace(/\.app\.tar\.gz$/, "")) ?? (triple.startsWith("universal") ? undefined : archOf(triple));
+    if (!a && !triple.startsWith("universal")) throw new Error(`${join(dir, name)}: unknown macOS arch (no target triple in its path)`);
+    // Universal builds serve both.
     const archs = a ? [a] : ["aarch64", "x86_64"];
     return archs.flatMap((x) => [`darwin-${x}`, `darwin-${x}-app`]);
   }
@@ -47,14 +51,14 @@ export function platformsOf(name) {
 }
 
 /**
- * @param {{name: string, signature: string}[]} bundles signed updater bundles
+ * @param {{name: string, dir?: string, signature: string}[]} bundles signed updater bundles
  * @returns the latest.json object
  */
 export function buildManifest(bundles, { tag, repo, notes = "", date = new Date() }) {
   const platforms = {};
   for (const b of bundles) {
     const url = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName(b.name))}`;
-    for (const key of platformsOf(b.name)) {
+    for (const key of platformsOf(b.name, b.dir)) {
       if (platforms[key]) throw new Error(`two bundles for ${key}: ${platforms[key].url} and ${url}`);
       platforms[key] = { signature: b.signature.trim(), url };
     }
@@ -75,8 +79,8 @@ export function findBundles(dir) {
   const files = walk(dir);
   const sigs = new Set(files.filter((f) => f.endsWith(".sig")));
   return files
-    .filter((f) => sigs.has(`${f}.sig`) && platformsOf(basename(f)).length)
-    .map((f) => ({ name: basename(f), signature: readFileSync(`${f}.sig`, "utf8") }));
+    .filter((f) => sigs.has(`${f}.sig`) && platformsOf(basename(f), relative(dir, dirname(f))).length)
+    .map((f) => ({ name: basename(f), dir: relative(dir, dirname(f)), signature: readFileSync(`${f}.sig`, "utf8") }));
 }
 
 function main(argv) {
