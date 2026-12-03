@@ -75,7 +75,7 @@ scripts/            fetch-xray.mjs, rebrand.mjs, icons.mjs, version.mjs, updater
 branding/           logo.svg (UI logo + all icons; padded for macOS .icns, full-bleed for Windows/Linux), tray.svg (macOS template glyph), about.json (About links + update repo),
                     defaults.example.json (preset template), defaults.json (gitignored preset)
 design/             source design files (.afdesign, svg)
-.github/workflows/release.yml   CI matrix (macOS arm64, Windows x64, Linux x64/arm64), draft release + latest.json on v* tag
+.github/workflows/release.yml   CI matrix (macOS universal on an Intel runner, Windows x64, Linux x64/arm64), draft release + latest.json on v* tag
 README.md, BRANDING.md          user docs; BRANDING.md covers rebrand + presets
 ```
 
