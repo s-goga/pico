@@ -25,8 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple Silicon only (no Intel Macs). For universal: arch: universal.
-          - { os: macos-latest, task: "build:macos", arch: arm64 }
+          # Apple Silicon build (no Intel Macs; for universal: arch: universal), cross-compiled
+          # on an Intel runner: hosted arm64 macOS runners kept failing to get a machine.
+          - { os: macos-15-intel, task: "build:macos", arch: arm64 }
           - { os: windows-latest, task: "build:windows", arch: x64 }
           - { os: ubuntu-22.04, task: "build:linux", arch: x64 }
           - { os: ubuntu-22.04-arm, task: "build:linux", arch: arm64 }
