@@ -1,6 +1,6 @@
 [package]
 name = "pico"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pico — lightweight desktop client for xray-core"
 edition = "2024"
 
