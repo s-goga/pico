@@ -1,0 +1,165 @@
+# Piko build tasks — https://taskfile.dev  (install: brew install go-task | winget install Task.Task)
+#
+# Tauri builds native bundles only for the OS it runs on, so each build:* task
+# must run on that OS (or in CI, see .github/workflows/release.yml).
+#
+#   task setup            install deps + fetch xray for this machine
+#   task dev              run the app with hot reload
+#   task test             Rust + frontend tests
+#   task build            bundles for the current OS
+#   task build:macos      .app + .dmg (ARCH=universal|arm64|x64, default universal)
+#   task build:windows    NSIS .exe installer + .msi   (ARCH=x64|arm64)
+#   task build:linux      .deb + .rpm + .AppImage      (ARCH=x64|arm64)
+#
+# Preset (default settings + subscriptions baked into the build):
+#   task build PRESET=path/to/defaults.json
+#   (otherwise branding/defaults.json is used if present — see BRANDING.md)
+#
+# Auto-updates: with TAURI_SIGNING_PRIVATE_KEY set, builds also produce signed
+# updater bundles (.app.tar.gz / installer + .sig). Key: task updater:key.
+# Release: task version V=x.y.z, commit, tag vx.y.z, push; publish the CI draft.
+
+version: "3"
+
+vars:
+  PRESET: '{{.PRESET | default ""}}'
+  ARCH: '{{.ARCH | default ""}}'
+
+env:
+  # build.rs runs in src-tauri/, so pass an absolute path.
+  PICO_PRESET: '{{if .PRESET}}{{if isAbs .PRESET}}{{.PRESET}}{{else}}{{joinPath .USER_WORKING_DIR .PRESET}}{{end}}{{end}}'
+
+tasks:
+  default:
+    cmds: [task --list-all]
+    silent: true
+
+  setup:
+    desc: Install JS deps and fetch xray-core for this machine
+    cmds:
+      - pnpm install --frozen-lockfile
+      - task: xray
+
+  xray:
+    desc: "Download pinned xray-core sidecar (TARGET=<rust triple>, default: host)"
+    cmds:
+      - node scripts/fetch-xray.mjs {{.TARGET}}
+
+  dev:
+    desc: Run the app in development mode
+    deps: [xray-if-missing]
+    cmds:
+      - pnpm tauri dev
+
+  test:
+    desc: Run Rust and frontend tests
+    deps: [xray-if-missing]
+    cmds:
+      - cargo test --manifest-path src-tauri/Cargo.toml
+      - pnpm test
+
+  lint:
+    desc: Clippy + type-check
+    deps: [xray-if-missing]
+    cmds:
+      - cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - pnpm exec vue-tsc --noEmit
+
+  check-preset:
+    desc: Validate the preset against the Settings schema (fails on unknown keys/types)
+    internal: true
+    cmds:
+      # Compiling the tests runs tauri-build, which requires the host's xray sidecar to exist.
+      - node scripts/fetch-xray.mjs --if-missing
+      - 'cargo test --manifest-path src-tauri/Cargo.toml --quiet preset::'
+
+  xray-if-missing:
+    internal: true
+    cmds:
+      - node scripts/fetch-xray.mjs --if-missing
+
+  build:
+    desc: Build bundles for the current OS
+    cmds:
+      - task: 'build:{{if eq OS "darwin"}}macos{{else if eq OS "windows"}}windows{{else}}linux{{end}}'
+
+  build:macos:
+    desc: "macOS .app + .dmg (ARCH=universal|arm64|x64)"
+    platforms: [darwin]
+    vars:
+      TRIPLE: '{{if eq .ARCH "arm64"}}aarch64-apple-darwin{{else if eq .ARCH "x64"}}x86_64-apple-darwin{{else}}universal-apple-darwin{{end}}'
+    cmds:
+      - task: _bundle
+        vars: { TRIPLE: "{{.TRIPLE}}", BUNDLES: "app,dmg" }
+
+  build:windows:
+    desc: "Windows NSIS installer + MSI (ARCH=x64|arm64)"
+    platforms: [windows]
+    vars:
+      TRIPLE: '{{if eq .ARCH "arm64"}}aarch64-pc-windows-msvc{{else}}x86_64-pc-windows-msvc{{end}}'
+      # WiX (MSI) has no ARM64 support; ship NSIS only there.
+      BUNDLES: '{{if eq .ARCH "arm64"}}nsis{{else}}nsis,msi{{end}}'
+    cmds:
+      - task: _bundle
+        vars: { TRIPLE: "{{.TRIPLE}}", BUNDLES: "{{.BUNDLES}}" }
+
+  build:linux:
+    desc: "Linux .deb + .rpm + .AppImage (ARCH=x64|arm64)"
+    platforms: [linux]
+    vars:
+      TRIPLE: '{{if eq .ARCH "arm64"}}aarch64-unknown-linux-gnu{{else}}x86_64-unknown-linux-gnu{{end}}'
+    cmds:
+      - task: _bundle
+        vars: { TRIPLE: "{{.TRIPLE}}", BUNDLES: "deb,rpm,appimage" }
+
+  _bundle:
+    internal: true
+    cmds:
+      - node scripts/fetch-xray.mjs {{.TRIPLE}}
+      - task: check-preset
+      - rustup target add {{if eq .TRIPLE "universal-apple-darwin"}}aarch64-apple-darwin x86_64-apple-darwin{{else}}{{.TRIPLE}}{{end}}
+      # Signed updater bundles only when the key is available (CI), so local builds need no key.
+      - pnpm tauri build --target {{.TRIPLE}} --bundles {{.BUNDLES}}{{if env "TAURI_SIGNING_PRIVATE_KEY"}} --config src-tauri/tauri.updater.conf.json{{end}}
+      - cmd: echo "Bundles in src-tauri/target/{{.TRIPLE}}/release/bundle/"
+        silent: true
+
+  deps:linux:
+    desc: Install Linux system packages needed to build (Debian/Ubuntu)
+    platforms: [linux]
+    cmds:
+      - sudo apt-get update
+      - sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential curl file rpm
+
+  rebrand:
+    desc: 'Rename the app: task rebrand NAME="My App" [ID=com.example.app]'
+    requires: { vars: [NAME] }
+    cmds:
+      - node scripts/rebrand.mjs "{{.NAME}}" {{.ID}}
+
+  version:
+    desc: "Set the app version in all manifests: task version V=1.2.3"
+    requires: { vars: [V] }
+    cmds:
+      - node scripts/version.mjs {{.V}}
+
+  updater:key:
+    desc: "Generate the updater signing key (default ~/.tauri/<app>.key) and set its public key in tauri.conf.json"
+    cmds:
+      - node scripts/updater-key.mjs {{.KEY}}
+
+  icons:
+    desc: Regenerate app icons from branding/logo.svg
+    cmds:
+      - node scripts/icons.mjs
+
+  clean:
+    desc: Remove build outputs (keeps downloaded deps)
+    cmds:
+      - cargo clean --manifest-path src-tauri/Cargo.toml
+      - node -e "require('fs').rmSync('dist',{recursive:true,force:true})"
+
+  clean:all:
+    desc: Remove build outputs AND downloaded deps (xray binaries, geo data, node_modules); restore with `task setup`
+    cmds:
+      - task: clean
+      - node -e "for (const d of ['src-tauri/binaries','src-tauri/resources','node_modules']) require('fs').rmSync(d,{recursive:true,force:true})"

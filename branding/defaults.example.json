@@ -1,0 +1,21 @@
+{
+  "settings": {
+    "mixedPort": 10808,
+    "mode": "system",
+    "userAgent": "piko/0.1.0",
+    "sendHwid": false,
+    "bypassLan": true,
+    "directDomains": ["domain:example.com"],
+    "dnsServers": ["https://1.1.1.1/dns-query", "8.8.8.8"],
+    "logLevel": "warning",
+    "language": "auto"
+  },
+  "subscriptions": [
+    {
+      "url": "https://provider.example/sub/YOUR-TOKEN",
+      "name": "Main",
+      "userAgent": null,
+      "updateIntervalH": 12
+    }
+  ]
+}
