@@ -72,7 +72,7 @@ src/
   style.css         design tokens (CSS vars) + shared .pk-* classes
 scripts/            fetch-xray.mjs, rebrand.mjs, icons.mjs, version.mjs, updater-key.mjs,
                     updater-manifest.mjs (+ .test.mjs; writes latest.json in CI). Node, cross-platform
-branding/           logo.svg (UI logo + all icons), tray.svg (macOS template glyph), about.json (About links + update repo),
+branding/           logo.svg (UI logo + all icons; padded for macOS .icns, full-bleed for Windows/Linux), tray.svg (macOS template glyph), about.json (About links + update repo),
                     defaults.example.json (preset template), defaults.json (gitignored preset)
 design/             source design files (.afdesign, svg)
 .github/workflows/release.yml   CI matrix (macOS universal, Windows x64, Linux x64/arm64), draft release + latest.json on v* tag

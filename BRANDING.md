@@ -16,7 +16,9 @@ Everything else reads the name from `productName` when the app is built or run:
 
 The logo has two uses:
 - **In the UI:** the sidebar and the About dialog show `logo.svg` as-is, clipped to a rounded square.
-- **As the app icon:** `task icons` (`scripts/icons.mjs`) places it in the macOS icon grid, an 824px rounded square with transparent padding on a 1024px canvas. It then runs `tauri icon`, which writes every size into `src-tauri/icons`. Run it after you change the logo, and commit the regenerated icons.
+- **As the app icon:** `task icons` (`scripts/icons.mjs`) makes two shapes and runs `tauri icon`, which writes every size into `src-tauri/icons`. Run it after you change the logo, and commit the regenerated icons.
+  - **macOS** (`icon.icns`): the macOS icon grid, an 824px rounded square with transparent padding on a 1024px canvas, as the Dock expects.
+  - **Windows and Linux** (`icon.ico`, the PNGs, and the tray icon there): a nearly full-bleed rounded tile, so the icon is as large as other apps in the taskbar, tray and Explorer.
 
 If `logo.svg` is missing, `branding/icon.png` is used as-is, as a fallback.
 

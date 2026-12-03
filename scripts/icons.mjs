@@ -2,8 +2,13 @@
 // Regenerate all app icons (src-tauri/icons) from the logo.
 //   node scripts/icons.mjs
 // Source: branding/logo.svg, a full-bleed square artwork (also shown in the UI).
-// The app icon wraps it in the macOS icon grid: an 824px rounded square on a
-// transparent 1024px canvas. Falls back to branding/icon.png (used as-is).
+// Two shapes, because the platforms disagree about margins:
+//  - macOS (icon.icns): the macOS icon grid, an 824px rounded square on a
+//    transparent 1024px canvas; the Dock expects that padding.
+//  - Windows / Linux (icon.ico, PNGs; also the Windows/Linux tray icon): a
+//    nearly full-bleed rounded tile. With the macOS padding these looked ~20%
+//    smaller than other apps in the taskbar, tray and Explorer.
+// Falls back to branding/icon.png (used as-is for everything).
 // Menu bar: branding/tray.svg (single-colour glyph, any aspect ratio) becomes
 // src-tauri/icons/tray.png, a macOS template image (only its alpha is used).
 
@@ -31,16 +36,24 @@ function nested(file, x, y, w, h, fit) {
     });
 }
 
-let src;
+/** The logo clipped to a rounded square at (pad, pad), on a 1024px canvas. */
+function tile(pad, radius) {
+  const size = 1024 - 2 * pad;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">` +
+    `<defs><clipPath id="pk-tile"><rect x="${pad}" y="${pad}" width="${size}" height="${size}" rx="${radius}" ry="${radius}"/></clipPath></defs>` +
+    `<g clip-path="url(#pk-tile)">${nested(logo, pad, pad, size, size, "slice")}</g></svg>`
+  );
+}
+
+let src; // Windows / Linux (and everything, for the PNG fallback)
+let macSrc; // macOS .icns, if it differs
 const tmp = mkdtempSync(join(tmpdir(), "icons-"));
 if (existsSync(logo)) {
-  const inner = nested(logo, 100, 100, 824, 824, "slice");
-  const wrapped =
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">` +
-    `<defs><clipPath id="pk-squircle"><rect x="100" y="100" width="824" height="824" rx="185" ry="185"/></clipPath></defs>` +
-    `<g clip-path="url(#pk-squircle)">${inner}</g></svg>`;
   src = join(tmp, "icon.svg");
-  writeFileSync(src, wrapped);
+  writeFileSync(src, tile(16, 200));
+  macSrc = join(tmp, "icon-mac.svg");
+  writeFileSync(macSrc, tile(100, 185));
 } else if (existsSync(png)) {
   src = png;
 } else {
@@ -52,6 +65,11 @@ try {
   execSync(`pnpm tauri icon "${src}" -o src-tauri/icons`, { cwd: ROOT, stdio: "ignore" });
   // Desktop only: drop the mobile icon sets the generator also writes.
   for (const d of ["ios", "android"]) rmSync(join(ROOT, "src-tauri", "icons", d), { recursive: true, force: true });
+  if (macSrc) {
+    const mac = join(tmp, "mac");
+    execSync(`pnpm tauri icon "${macSrc}" -o "${mac}"`, { cwd: ROOT, stdio: "ignore" });
+    copyFileSync(join(mac, "icon.icns"), join(ROOT, "src-tauri", "icons", "icon.icns"));
+  }
   console.log(`icons regenerated from ${existsSync(logo) ? "branding/logo.svg" : "branding/icon.png"}`);
 
   const traySvg = join(ROOT, "branding", "tray.svg");
