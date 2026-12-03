@@ -1,0 +1,6 @@
+# LF everywhere, including Windows checkouts (scripts parse these files).
+* text=auto eol=lf
+*.ico binary
+*.icns binary
+*.png binary
+*.afdesign binary

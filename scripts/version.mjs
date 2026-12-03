@@ -26,8 +26,9 @@ const FILES = {
     set: (s, v) => s.replace(/(^\[package\][^[]*?^version\s*=\s*")[^"]*(")/m, `$1${v}$2`),
   },
   "src-tauri/Cargo.lock": {
-    get: (s) => /^name = "pico"\nversion = "([^"]*)"/m.exec(s)?.[1],
-    set: (s, v) => s.replace(/(^name = "pico"\nversion = ")[^"]*(")/m, `$1${v}$2`),
+    // \r?\n: Windows checkouts may have CRLF line endings.
+    get: (s) => /^name = "pico"\r?\nversion = "([^"]*)"/m.exec(s)?.[1],
+    set: (s, v) => s.replace(/(^name = "pico"\r?\nversion = ")[^"]*(")/m, `$1${v}$2`),
   },
 };
 
